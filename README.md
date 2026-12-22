@@ -46,7 +46,7 @@ You need an Apple silicon Mac with macOS 14 or later, and [Google Chrome](https:
 3. Switch on the AI apps you use, then restart them.
 4. Ask your AI to "use Clutch" to read a page.
 
-The app is signed and notarized by Apple, so it opens without warnings.
+The app is signed and notarized by Apple. macOS asks once whether you want to open it, as with any download.
 
 <br clear="right">
 

@@ -29,6 +29,14 @@ Assumptions made while building from `AGENTS.md`, and where the result differs f
 - **Vault key.** Sessions are stored per registrable domain (`app.example.co.uk` is `example.co.uk`). The user agent is stored too, because some sites tie a session to it.
 - **Launcher.** `Contents/MacOS/clutch-mcp` is a small Swift program that starts the engine in `Contents/Resources/engine`. Code signing does not allow PyInstaller's loose files in `Contents/MacOS`.
 
+## Updates
+
+- **Sparkle** reads `appcast.xml` from the latest GitHub release once a day. A found update appears in the menu instead of a window, so it cannot interrupt a sign-in. Nothing is installed without a click.
+- An update must match two signatures: the Developer ID, and an EdDSA key in the release Mac's keychain (account `dev.clutch.app`). Taking over the GitHub account is not enough to ship an update.
+- **Every release needs `appcast.xml`.** If the latest release lacks it, installed copies find no updates.
+- Ad hoc builds have no update address, so they never replace themselves.
+- AI apps keep running the engine they started. After an update, the menu asks the user to restart them.
+
 ## Security choices
 
 - Scrapling's defaults accept invalid certificates and grant geolocation. Both are turned off.

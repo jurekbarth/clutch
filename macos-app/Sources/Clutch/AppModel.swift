@@ -13,6 +13,7 @@ final class AppModel {
     private(set) var hasEngine = true
     private(set) var hasChrome = true
     var errorMessage: String?
+    let updater = Updater()
 
     var steer: Steer? { status?.steers.first { !answered.contains($0.id) } }
 
@@ -28,7 +29,7 @@ final class AppModel {
         switch status?.state {
         case .steering: "hand.raised.fill"
         case .fetching: "arrow.down.circle"
-        case .cruising: "steeringwheel"
+        case .cruising: updater.availableVersion == nil ? "steeringwheel" : "steeringwheel.badge.exclamationmark"
         case nil: "steeringwheel.slash"
         }
     }

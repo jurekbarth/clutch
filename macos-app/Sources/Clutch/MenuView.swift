@@ -17,6 +17,7 @@ struct MenuView: View {
                 Link("Get Google Chrome", destination: URL(string: "https://www.google.com/chrome/")!)
             }
             if let message = model.errorMessage { notice(message) }
+            updates
 
             Divider()
             clients
@@ -49,6 +50,23 @@ struct MenuView: View {
             .font(.callout)
             .foregroundStyle(.orange)
             .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var updates: some View {
+        if let version = model.updater.availableVersion {
+            HStack {
+                Text("Clutch \(version) is available")
+                Spacer()
+                Button("Update…") { model.updater.checkNow() }.buttonStyle(.borderedProminent).controlSize(.small)
+            }
+        } else if model.updater.justUpdated {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Clutch was updated. Restart your AI apps so they use the new version.")
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button("OK") { model.updater.dismissUpdatedNote() }.controlSize(.small)
+            }
+        }
     }
 
     private var clients: some View {
@@ -128,6 +146,15 @@ struct MenuView: View {
     private var footer: some View {
         VStack(alignment: .leading, spacing: 10) {
             Toggle("Open at login", isOn: $model.opensAtLogin)
+            if model.updater.isAvailable {
+                @Bindable var updater = model.updater
+                Toggle("Check for updates daily", isOn: $updater.checksAutomatically)
+                HStack {
+                    caption("Version \(Updater.version)")
+                    Spacer()
+                    Button("Check Now") { updater.checkNow() }.controlSize(.small)
+                }
+            }
             HStack {
                 Button(copied ? "Copied" : "Copy HTTP Config") {
                     model.copyHTTPConfig()

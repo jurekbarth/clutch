@@ -48,6 +48,8 @@ You need an Apple silicon Mac with macOS 14 or later, and [Google Chrome](https:
 
 The app is signed and notarized by Apple. macOS asks once whether you want to open it, as with any download.
 
+Clutch checks for a new version once a day and shows it in the menu. You decide when to install it.
+
 <br clear="right">
 
 ## How it works
@@ -60,7 +62,7 @@ Clutch always takes the lightest route that works:
 
 ## Privacy
 
-- **It runs on your Mac.** There is no Clutch account and no Clutch server.
+- **It runs on your Mac.** There is no Clutch account and no Clutch server. The daily update check only downloads a small file from GitHub, and you can turn it off.
 - **Your AI gets the page, not the keys.** Passwords, codes and cookies are kept out of its answers and out of the logs.
 - **It protects your network.** Pages can't use Clutch to reach your router, your Mac or other private addresses.
 - **It filters traps.** Hidden text and "ignore your instructions" tricks are removed. No filter catches everything, so stay careful with sites you don't trust.
@@ -107,5 +109,11 @@ engine/.venv/bin/python scripts/verify_mcp.py .agents/mcp_config.json
 ```
 
 `scripts/build_clutch_dmg.sh --release` signs with your Developer ID and has Apple notarize the app and the DMG. The script header lists the settings it needs.
+
+To release a version, set it in `engine/pyproject.toml` and `engine/src/clutch_engine/__init__.py`, describe it in `RELEASE_NOTES.md`, build with `--release`, and publish both files. Installed copies find the update through `appcast.xml` in the latest release:
+
+```sh
+gh release create v0.1.2 dist/Clutch.dmg dist/appcast.xml --title "Clutch 0.1.2" --notes-file RELEASE_NOTES.md --latest
+```
 
 Data lives in `~/Library/Application Support/Clutch`, logs in `~/Library/Logs/Clutch`. Design notes and known limits are in [DECISIONS.md](DECISIONS.md).

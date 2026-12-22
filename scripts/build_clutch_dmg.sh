@@ -10,10 +10,14 @@
 #   APPLE_CONNECT_KEY_PATH   the .p8 file
 #   APPLE_CONNECT_KEY_ID
 #   APPLE_CONNECT_ISSUER_ID
+# It also needs the key that signs updates, in the keychain of the Mac that makes releases:
+#   macos-app/.build/artifacts/sparkle/Sparkle/bin/generate_keys --account dev.clutch.app
+# RELEASE_NOTES.md must describe this version. The update window shows it.
+# Publish both dist/Clutch.dmg and dist/appcast.xml with the GitHub release v<version>. Installed
+# copies read appcast.xml from the latest release to find updates.
 # Optional:
 #   APPLE_TEAM_ID         team whose certificate is used, if the keychain has several
 #   APPLE_SIGN_IDENTITY   a specific identity. Without --release this signs but does not notarize
-#   CLUTCH_BUILD_NUMBER   default 1
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -24,6 +28,10 @@ DMG="$DIST/Clutch.dmg"
 TEAM="${APPLE_TEAM_ID:-}"
 IDENTITY="${APPLE_SIGN_IDENTITY:-}"
 RELEASE=0
+RELEASES_URL="https://github.com/jurekbarth/clutch/releases"
+SPARKLE="$ROOT/macos-app/.build/artifacts/sparkle/Sparkle"
+UPDATE_ACCOUNT="dev.clutch.app"
+UPDATE_KEY="EWO3leabYzEE25F0Z5Vjydt1cYobrrPQ6g8WJQKKw9c="
 
 step() { printf '\n==> %s\n' "$*"; }
 fail() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -59,6 +67,9 @@ if [[ "$RELEASE" == 1 ]]; then
     done
     [[ "$APPLE_CONNECT_KEY_PATH" != "~/"* ]] || APPLE_CONNECT_KEY_PATH="$HOME/${APPLE_CONNECT_KEY_PATH:2}"
     [[ -f "$APPLE_CONNECT_KEY_PATH" ]] || fail "The file named by APPLE_CONNECT_KEY_PATH does not exist."
+    swift package --package-path "$ROOT/macos-app" resolve >/dev/null 2>&1 || true
+    [[ "$("$SPARKLE/bin/generate_keys" --account "$UPDATE_ACCOUNT" -p 2>/dev/null)" == "$UPDATE_KEY" ]] \
+        || fail "The key that signs updates ($UPDATE_ACCOUNT) is not in this keychain. Installed copies would refuse the update."
 fi
 IDENTITY="${IDENTITY:--}"
 
@@ -77,7 +88,7 @@ notarize() {
     echo "accepted: $id"
 }
 
-rm -rf "$BUILD" "$APP" "$DMG"
+rm -rf "$BUILD" "$APP" "$DMG" "$DIST/appcast.xml"
 mkdir -p "$BUILD" "$DIST"
 
 step "Freezing the engine"
@@ -102,10 +113,18 @@ for binary in Clutch clutch-mcp; do
     vtool -set-build-version macos 14.0 "$SDK" -replace -output "$APP/Contents/MacOS/$binary" "$APP/Contents/MacOS/$binary" 2>/dev/null
     vtool -show-build "$APP/Contents/MacOS/$binary" | grep -q "sdk $SDK" || fail "$binary does not record SDK $SDK"
 done
+mkdir -p "$APP/Contents/Frameworks"
+ditto "$SPARKLE/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
 ditto "$BUILD/engine/clutch-engine" "$APP/Contents/Resources/engine"
 cp "$ROOT/packaging/Info.plist" "$APP/Contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string "$VERSION" "$APP/Contents/Info.plist"
-plutil -replace CFBundleVersion -string "${CLUTCH_BUILD_NUMBER:-1}" "$APP/Contents/Info.plist"
+plutil -replace CFBundleVersion -string "$VERSION" "$APP/Contents/Info.plist"  # what the updater compares
+if [[ "$RELEASE" == 1 ]]; then
+    plutil -insert SUFeedURL -string "$RELEASES_URL/latest/download/appcast.xml" "$APP/Contents/Info.plist"
+    plutil -insert SUPublicEDKey -string "$UPDATE_KEY" "$APP/Contents/Info.plist"
+    plutil -insert SUEnableAutomaticChecks -bool true "$APP/Contents/Info.plist"
+    plutil -insert SUScheduledCheckInterval -integer 86400 "$APP/Contents/Info.plist"
+fi
 swift "$ROOT/packaging/make_icon.swift" "$BUILD/Clutch.iconset"
 iconutil -c icns "$BUILD/Clutch.iconset" -o "$APP/Contents/Resources/Clutch.icns"
 
@@ -120,7 +139,17 @@ while IFS= read -r -d '' file; do
     esac || fail "could not sign $file"
 done < <(find "$APP/Contents/Resources/engine" -type f \( -perm -u+x -o -name '*.so' -o -name '*.dylib' \) -print0)
 "${SIGN[@]}" --identifier dev.clutch.app.mcp "$APP/Contents/MacOS/clutch-mcp"
-"${SIGN[@]}" "$APP"
+FRAMEWORK="$APP/Contents/Frameworks/Sparkle.framework"
+for nested in XPCServices/Downloader.xpc XPCServices/Installer.xpc Updater.app Autoupdate; do
+    "${SIGN[@]}" --preserve-metadata=entitlements "$FRAMEWORK/Versions/B/$nested" 2>/dev/null
+done
+"${SIGN[@]}" "$FRAMEWORK" 2>/dev/null
+if [[ "$IDENTITY" == "-" ]]; then
+    # Ad hoc signatures have no team, so the hardened runtime would refuse to load Sparkle.
+    codesign --force --sign - "$APP"
+else
+    "${SIGN[@]}" "$APP"
+fi
 codesign --verify --deep --strict "$APP"
 
 step "Checking the packaged MCP server"
@@ -147,6 +176,31 @@ if [[ "$RELEASE" == 1 ]]; then
     spctl -a -t open --context context:primary-signature -vv "$DMG"
 fi
 hdiutil verify -quiet "$DMG"
+
+if [[ "$RELEASE" == 1 ]]; then
+    step "Writing appcast.xml"
+    SIGNATURE="$("$SPARKLE/bin/sign_update" --account "$UPDATE_ACCOUNT" "$DMG")"  # edSignature and length
+    cat >"$DIST/appcast.xml" <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Clutch</title>
+    <item>
+      <title>Clutch $VERSION</title>
+      <pubDate>$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')</pubDate>
+      <sparkle:version>$VERSION</sparkle:version>
+      <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+      <description sparkle:format="markdown"><![CDATA[$(cat "$ROOT/RELEASE_NOTES.md")]]></description>
+      <link>$RELEASES_URL/tag/v$VERSION</link>
+      <enclosure url="$RELEASES_URL/download/v$VERSION/Clutch.dmg" $SIGNATURE type="application/octet-stream"/>
+    </item>
+  </channel>
+</rss>
+XML
+    xmllint --noout "$DIST/appcast.xml"
+fi
 
 step "Done"
 du -sh "$APP" "$DMG"

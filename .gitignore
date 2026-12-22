@@ -1,0 +1,13 @@
+.DS_Store
+.venv/
+__pycache__/
+.pytest_cache/
+.build/
+/build/
+/dist/
+*.clutch-backup
+.env
+.env.local
+*.p8
+# Holds absolute paths. Create it with: clutch-mcp clients wire-workspace .
+/.agents/mcp_config.json

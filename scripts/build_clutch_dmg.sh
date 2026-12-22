@@ -95,6 +95,13 @@ BIN="$(swift build -c release --arch arm64 --show-bin-path)"
 step "Assembling Clutch.app $VERSION"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/Clutch" "$BIN/clutch-mcp" "$APP/Contents/MacOS/"
+# SwiftPM records the deployment target (14.0) as the SDK version. macOS then runs the app in a
+# compatibility mode that draws the menu bar panel wrongly, so record the SDK that was really used.
+SDK="$(xcrun --sdk macosx --show-sdk-version)"
+for binary in Clutch clutch-mcp; do
+    vtool -set-build-version macos 14.0 "$SDK" -replace -output "$APP/Contents/MacOS/$binary" "$APP/Contents/MacOS/$binary" 2>/dev/null
+    vtool -show-build "$APP/Contents/MacOS/$binary" | grep -q "sdk $SDK" || fail "$binary does not record SDK $SDK"
+done
 ditto "$BUILD/engine/clutch-engine" "$APP/Contents/Resources/engine"
 cp "$ROOT/packaging/Info.plist" "$APP/Contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string "$VERSION" "$APP/Contents/Info.plist"

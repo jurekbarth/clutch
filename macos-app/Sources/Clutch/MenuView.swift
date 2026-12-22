@@ -27,6 +27,8 @@ struct MenuView: View {
         }
         .padding(16)
         .frame(width: 320)
+        // The system's glass lets dark windows show through, which makes the small text unreadable.
+        .background(Color(nsColor: .windowBackgroundColor).opacity(0.9), ignoresSafeAreaEdges: .all)
         .task { await model.refresh() }
         .onDisappear { confirmsClearAll = false }
     }

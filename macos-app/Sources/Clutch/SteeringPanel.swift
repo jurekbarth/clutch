@@ -95,7 +95,7 @@ struct SteeringHUD: View {
         }
         .padding(18)
         .frame(width: 420)
-        .background(.regularMaterial, in: .rect(cornerRadius: 16))
+        .background(Color(nsColor: .windowBackgroundColor), in: .rect(cornerRadius: 16))
         .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.separator) }
     }
 }

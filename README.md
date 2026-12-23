@@ -21,6 +21,7 @@ Clutch fixes that. When a site wants a password, a 2FA code or a captcha, a Chro
 
 - **Pages behind a login.** Sign in once. Clutch remembers the session, so your AI can come back until the site signs you out.
 - **Pages that need JavaScript.** Many web tools see an empty shell. Clutch opens the page in a real browser when it has to.
+- **Local prices.** See a shop as if you were in another country: pounds on Amazon UK, dollars on Amazon US. Your own view stays as it is.
 - **Clean answers.** Ads, trackers, menus and hidden text are stripped, so your AI reads the content and not the clutter.
 - **One switch per app.** Works with Claude Desktop, Claude Code, Codex, Cursor and Antigravity. No Terminal, no config files.
 - **You stay in charge.** You see which site is asking and why. Cancel any time, and delete saved sessions with a click.
@@ -30,6 +31,8 @@ Clutch fixes that. When a site wants a password, a 2FA code or a captcha, a Chro
 > Use Clutch to read my GitHub notifications and tell me what needs a reply.
 
 > Use Clutch to compare the three plans on this pricing page.
+
+> Use Clutch to compare the price of this Kindle on Amazon UK, seen from the UK, with Amazon Germany.
 
 > Use Clutch to open our internal wiki page on onboarding and turn it into a checklist.
 
@@ -59,6 +62,12 @@ Clutch always takes the lightest route that works:
 1. **Fast request.** Most pages load in about a second.
 2. **Background browser.** For pages built with JavaScript.
 3. **You.** For logins, 2FA and captchas. Clutch doesn't try to solve captchas.
+
+### Seeing a site from another country
+
+Your AI can ask for a page as seen from 21 countries, and in another language if you like. Clutch then uses that country's language, time zone and location. On Amazon it also sets the local currency and a local delivery address.
+
+It doesn't hide where you are: sites still see your real IP address, and some go by that. If a site keeps showing the wrong country, ask your AI to open it for you in Clutch. Pick the country there once, and Clutch remembers it. Each country has its own session, so you aren't signed in there and your normal session never changes.
 
 ## Privacy
 
@@ -113,7 +122,7 @@ engine/.venv/bin/python scripts/verify_mcp.py .agents/mcp_config.json
 To release a version, set it in `engine/pyproject.toml` and `engine/src/clutch_engine/__init__.py`, describe it in `RELEASE_NOTES.md`, build with `--release`, and publish both files. Installed copies find the update through `appcast.xml` in the latest release:
 
 ```sh
-gh release create v0.1.2 dist/Clutch.dmg dist/appcast.xml --title "Clutch 0.1.2" --notes-file RELEASE_NOTES.md --latest
+gh release create v0.2.0 dist/Clutch.dmg dist/appcast.xml --title "Clutch 0.2.0" --notes-file RELEASE_NOTES.md --latest
 ```
 
 Data lives in `~/Library/Application Support/Clutch`, logs in `~/Library/Logs/Clutch`. Design notes and known limits are in [DECISIONS.md](DECISIONS.md).

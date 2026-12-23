@@ -29,6 +29,14 @@ Assumptions made while building from `AGENTS.md`, and where the result differs f
 - **Vault key.** Sessions are stored per registrable domain (`app.example.co.uk` is `example.co.uk`). The user agent is stored too, because some sites tie a session to it.
 - **Launcher.** `Contents/MacOS/clutch-mcp` is a small Swift program that starts the engine in `Contents/Resources/engine`. Code signing does not allow PyInstaller's loose files in `Contents/MacOS`.
 
+## Views from other countries
+
+- `country` and `language` are optional on the four page tools. They set `Accept-Language`, the browser's language, time zone and geolocation.
+- **Amazon ignores all of that** and goes by IP address (tested December 2026). Clutch sets its currency cookie and enters a central postcode in the "Deliver to" box. Belgium and the Netherlands have no postcode box and need none. If it fails, the result says so and the next request tries again.
+- **No proxy or VPN.** Sites that insist on the IP address need the user to pick a country once, through `request_human_steering` with the same `country`.
+- **Separate sessions**, stored as `sessions/<domain>@<country>/`. The user's own address, currency and sign-in are never touched. Clearing a domain also clears its views.
+- Amazon.com often asks for an "I am human" check after the address changes. Clutch leaves that to the user.
+
 ## Updates
 
 - **Sparkle** reads `appcast.xml` from the latest GitHub release once a day. A found update appears in the menu instead of a window, so it cannot interrupt a sign-in. Nothing is installed without a click.

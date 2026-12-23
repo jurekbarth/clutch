@@ -70,6 +70,7 @@ _CAPTCHA_SELECTOR = (
     ' iframe[src*="recaptcha/api2/bframe"], .g-recaptcha, script[src*="captcha-delivery.com"],'
     ' iframe[src*="captcha-delivery.com"], #px-captcha, script[src*="arkoselabs.com"], iframe[src*="arkoselabs.com"]'
 )
+_HUMAN_CHECK = re.compile(r"\bi('m| am) (human|not a robot)\b|\bnot a robot\b", re.IGNORECASE)
 _LOGIN_PATH = re.compile(
     r"(^|/)(log-?in|sign-?in|sign_in|sso|saml2?|oauth2?|authorize|authenticate|auth|session/new|wp-login\.php)(/|$|\.)",
     re.IGNORECASE,
@@ -85,6 +86,14 @@ _OTP_TEXT = re.compile(
     re.IGNORECASE,
 )
 _APP_ROOTS = "#root, #app, #__next, #__nuxt, #___gatsby, #svelte, app-root, [data-reactroot], [ng-app], [data-server-rendered]"
+
+
+def _is_human_check(form: Selector) -> bool:
+    """A form that asks for nothing but "I am human", such as Amazon's checkpoint page. The same
+    words next to an email field are only protecting that form."""
+    kinds = {str(e.attrib.get("type", "text")).lower() for e in form.css("input")}
+    asks_more = kinds - {"checkbox", "submit", "button", "hidden", "image"} or form.css("textarea, select")
+    return not asks_more and bool(_HUMAN_CHECK.search(str(form.get_all_text(separator=" "))))
 
 
 def _fields(page: Page) -> list[dict[str, str]]:
@@ -115,6 +124,9 @@ def _classify_html(page: Page, requested_url: str) -> Verdict:
 
     # A captcha widget on a page full of content is usually just protecting a comment form.
     if size < 1500 and (_CF_INTERSTITIAL.search(page.text) or _CHALLENGE_TITLE.match(title)):
+        return Verdict.CHALLENGE
+
+    if any(_is_human_check(form) for form in dom.css("form")):
         return Verdict.CHALLENGE
 
     fields = _fields(page)

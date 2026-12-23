@@ -134,11 +134,11 @@ struct MenuView: View {
                 .foregroundStyle(.secondary)
                 .help(session.signedInByUser ? "You steered this site" : "Saved while browsing")
             VStack(alignment: .leading, spacing: 1) {
-                Text(session.domain).lineLimit(1).truncationMode(.middle)
+                Text(session.name).lineLimit(1).truncationMode(.middle)
                 if let date = session.savedAt { caption(date.formatted(.relative(presentation: .named))) }
             }
             Spacer()
-            Button("Delete the session for \(session.domain)", systemImage: "trash") { model.clearSession(session.domain) }
+            Button("Delete the session for \(session.name)", systemImage: "trash") { model.clearSession(session.id) }
                 .labelStyle(.iconOnly).buttonStyle(.borderless)
         }
     }

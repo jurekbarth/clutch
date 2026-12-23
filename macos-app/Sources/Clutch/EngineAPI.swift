@@ -19,10 +19,13 @@ struct EngineStatus: Decodable, Equatable {
 }
 
 struct SavedSession: Decodable, Identifiable, Equatable {
+    let id: String
     let domain: String
+    /// Set for a regional view, such as "GB".
+    let view: String?
     let savedAt: Date?
     let signedInByUser: Bool
-    var id: String { domain }
+    var name: String { view.map { "\(domain) (\($0) view)" } ?? domain }
 }
 
 struct MCPClient: Decodable, Identifiable, Equatable {

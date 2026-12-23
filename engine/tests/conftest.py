@@ -26,6 +26,15 @@ from clutch_engine.store import SessionStore
 
 SESSION_VALUE = "s3cr3t-session-value-0123456789"
 ARTICLE = "<p>" + "Clutch reads this ordinary paragraph of text. " * 12 + "</p>"
+# Behaves like Amazon: goes by its own cookies, and ignores clicks until its scripts are ready.
+SHOP = """<html><body><a id=nav-global-location-popover-link href="javascript:void 0">Deliver to</a>
+<span id=glow-ingress-line2>%s</span><span class=price>%s 10</span>%s
+<div id=box style="display:none"><input id=GLUXZipUpdateInput><span id=GLUXZipUpdate><input type=submit></span></div>
+<script>setTimeout(() => {
+  document.getElementById("nav-global-location-popover-link").onclick = () => { document.getElementById("box").style.display = "block" };
+  setTimeout(() => { document.querySelector("#GLUXZipUpdate input").onclick = () =>
+    fetch("/address-change?" + encodeURIComponent(document.getElementById("GLUXZipUpdateInput").value)) }, 2500);
+}, 4500)</script></body></html>"""
 LOGIN = """<html><head><title>Sign in</title></head><body><h1>Sign in</h1>
 <form><input name=user type=email><input name=pw type=password></form></body></html>"""
 
@@ -88,6 +97,20 @@ class Site(BaseHTTPRequestHandler):
             self._send("", 302, Location=f"http://localhost:{port}/internal")
         elif path == "/internal":
             self._send("<h1>INTERNAL ADMIN PANEL</h1>")
+        elif path == "/language":
+            self._send(json.dumps({"header": self.headers.get("Accept-Language")}), content_type="application/json")
+        elif path == "/place":
+            self._send(
+                "<html><body><div id=root></div><script>navigator.geolocation.getCurrentPosition(p => {"
+                "document.getElementById('root').innerHTML = `<h1>${navigator.language} ${new Date().getTimezoneOffset()}"
+                " ${Intl.DateTimeFormat().resolvedOptions().timeZone} ${p.coords.latitude.toFixed(1)}</h1>`"
+                "}, () => { document.getElementById('root').innerText = 'location denied' })</script></body></html>"
+            )
+        elif path == "/shop":
+            place = "Tokyo 100-0001" if "place=100" in cookies else "Germany"
+            self._send(SHOP % (place, "JPY" if "i18n-prefs=JPY" in cookies else "EUR", ARTICLE))
+        elif path == "/address-change":
+            self._send("{}", content_type="application/json", Set_Cookie=f"place={self.path.split('?')[1]}; Path=/; Max-Age=3600")
         elif path == "/file":
             self._send("%PDF", content_type="application/pdf")
         else:

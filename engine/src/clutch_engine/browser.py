@@ -14,6 +14,7 @@ from .errors import BlockedURLError, BrowserMissingError, FetchError
 from .extract import HIDDEN_ATTR, MARK_HIDDEN_JS
 from .page import Page, Tier, Verdict, classify
 from .proxy import GuardProxy
+from .region import Region
 from .store import Session, State
 
 if TYPE_CHECKING:
@@ -58,7 +59,7 @@ def _managed_chromium_installed() -> bool:
     return (Path(cache) / f"chromium-{revision}" / "INSTALLATION_COMPLETE").exists()
 
 
-def new_session(choice: BrowserChoice, *, headless: bool, user_agent: str | None = None, **kwargs: Any) -> AsyncStealthySession:
+def new_session(choice: BrowserChoice, *, headless: bool, user_agent: str | None = None, region: Region | None = None, **kwargs: Any) -> AsyncStealthySession:
     """A Scrapling stealth session on a fresh temporary profile.
 
     State travels through state.json and never through a shared profile folder, so a headless
@@ -75,6 +76,9 @@ def new_session(choice: BrowserChoice, *, headless: bool, user_agent: str | None
         # Let the window behave like a normal one instead of a fixed 1920x1080 canvas.
         unset = ("viewport", "screen", "device_scale_factor", "is_mobile", "has_touch", "color_scheme")
         context.update({"no_viewport": True, **dict.fromkeys(unset)})
+    if region:
+        context.update(region.context_options())
+        kwargs.update(region.session_options())
     session = AsyncStealthySession(
         headless=headless,
         real_chrome=choice.real_chrome,
@@ -117,12 +121,16 @@ class HeadlessBrowser:
     def choice(self) -> BrowserChoice:
         return self._choice or BrowserChoice.detect()
 
-    async def fetch(self, url: str, session: Session | None) -> tuple[Page, State]:
+    async def fetch(self, url: str, session: Session | None, region: Region | None = None) -> tuple[Page, State]:
         """Load a page and return it with the resulting storage state. The browser is fully
         closed before this returns."""
 
         async def after_navigation(page: Any) -> None:
             await settle(page)
+            if region and region.is_unlocalized(Page(page.url, 200, await page.content(), Tier.BROWSER)):
+                if await region.localize(page):
+                    await page.goto(url, wait_until="domcontentloaded")
+                    await settle(page)
             # Some checks clear by themselves within seconds. Clutch waits, but never solves a
             # captcha: that is the user's call to make.
             for _ in range(8):
@@ -137,6 +145,7 @@ class HeadlessBrowser:
             self.choice,
             headless=True,
             user_agent=session.user_agent if session else None,
+            region=region,
             proxy=await self.proxy.url(),
             block_ads=True,
             pierce_shadow=True,

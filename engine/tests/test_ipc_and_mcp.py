@@ -129,6 +129,10 @@ async def test_tool_contracts() -> None:
     assert {t.name for t in listed if t.annotations.destructive_hint} == {"manage_sessions"}
     tools = {tool.name: tool.input_schema for tool in listed}
     defaults = {name: {k: v["default"] for k, v in t["properties"].items() if "default" in v} for name, t in tools.items()}
+    regional = {name for name in defaults if {"country", "language"} <= defaults[name].keys()}
+    assert regional == {"fetch_markdown", "extract_elements", "batch_fetch", "request_human_steering"}
+    for name in regional:
+        assert defaults[name].pop("country") is None and defaults[name].pop("language") is None
     assert defaults == {
         "fetch_markdown": {"css_selector": None, "force_browser": False, "allow_auto_steer": True},
         "extract_elements": {"selector_type": "css", "attributes": None},

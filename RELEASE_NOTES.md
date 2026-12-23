@@ -1,6 +1,8 @@
-Clutch now keeps itself up to date.
+See websites as if you were in another country.
 
-- It checks for a new version once a day and shows it in the menu. You decide when to install it.
-- To check right away, or to turn the daily check off, use the options at the bottom of the menu.
+- Ask your AI to look at a page "as seen from the UK" to get local prices, stock and language. 21 countries are supported.
+- On Amazon, Clutch also sets the local currency and delivery address.
+- Your own view, address and sign-ins stay as they are. Views from other countries are listed separately in the menu.
+- Clutch now recognizes simple "I am human" pages and opens them for you.
 
-After an update, restart the AI apps that use Clutch.
+After updating, restart the AI apps that use Clutch.

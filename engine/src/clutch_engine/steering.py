@@ -14,8 +14,9 @@ from .browser import BrowserChoice, mark_hidden, new_session, read_state, settle
 from .errors import ClutchError
 from .hub import Bus
 from .page import Page, Tier
+from .region import Region
 from .security import UrlGuard, strip_control
-from .store import SessionStore, State, domain_key
+from .store import SessionStore, State, domain_key, vault_id
 
 log = logging.getLogger("clutch.steering")
 
@@ -56,19 +57,19 @@ class SteeringManager:
         self._active: dict[str, asyncio.Task[Outcome]] = {}
         self._window = asyncio.Lock()
 
-    async def steer(self, url: str, instruction: str, wait_seconds: float, *, return_to_url: bool) -> Outcome | None:
+    async def steer(self, url: str, instruction: str, wait_seconds: float, *, return_to_url: bool, region: Region | None = None) -> Outcome | None:
         """Returns None if the user is still busy when `wait_seconds` runs out."""
-        domain = domain_key(url)
-        task = self._active.get(domain)
+        key = vault_id(url, region.profile if region else "")
+        task = self._active.get(key)
         if task is None:
-            task = asyncio.create_task(self._run(url, domain, strip_control(instruction)[:300], return_to_url))
-            self._active[domain] = task
-            task.add_done_callback(lambda done: self._finished(domain, done))
+            task = asyncio.create_task(self._run(url, strip_control(instruction)[:300], return_to_url, region))
+            self._active[key] = task
+            task.add_done_callback(lambda done: self._finished(key, done))
         done, _ = await asyncio.wait({task}, timeout=max(1.0, wait_seconds))
         return task.result() if done else None
 
-    def _finished(self, domain: str, task: asyncio.Task[Outcome]) -> None:
-        self._active.pop(domain, None)
+    def _finished(self, key: str, task: asyncio.Task[Outcome]) -> None:
+        self._active.pop(key, None)
         if not task.cancelled() and task.exception():
             log.warning("Steering failed: %s", type(task.exception()).__name__)
 
@@ -78,19 +79,21 @@ class SteeringManager:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
-    async def _run(self, url: str, domain: str, instruction: str, return_to_url: bool) -> Outcome:
+    async def _run(self, url: str, instruction: str, return_to_url: bool, region: Region | None) -> Outcome:
+        domain, profile = domain_key(url), region.profile if region else ""
         async with self._window:
             steer_id = uuid.uuid4().hex
             choice = self._choice or BrowserChoice.detect()
-            saved = self.store.load(domain)
+            saved = self.store.load(domain, profile)
+            state = saved.state if saved else {"cookies": region.initial_cookies(url), "origins": []} if region else None
             log.info("Steering started for %s", domain)
             await self.bus.start(steer_id, domain, instruction)
             try:
                 # No guard proxy here. The user is driving, and company sign-in pages often live
                 # on private addresses. The final page is checked before anything is returned.
-                browser = new_session(choice, headless=self._headless, timeout=30_000)
+                browser = new_session(choice, headless=self._headless, region=region, timeout=30_000)
                 async with browser:
-                    outcome = await self._drive(browser.context, url, domain, steer_id, saved.state if saved else None, return_to_url)
+                    outcome = await self._drive(browser.context, url, domain, profile, steer_id, state, return_to_url)
             except ClutchError:
                 raise
             except Exception as error:
@@ -102,7 +105,7 @@ class SteeringManager:
             return outcome
 
     async def _drive(
-        self, context: Any, url: str, domain: str, steer_id: str, state: State | None, return_to_url: bool
+        self, context: Any, url: str, domain: str, profile: str, steer_id: str, state: State | None, return_to_url: bool
     ) -> Outcome:
         context_closed = asyncio.Event()
         context.on("close", lambda *_: context_closed.set())
@@ -155,7 +158,8 @@ class SteeringManager:
             with suppress(Exception):
                 final_state = await read_state(context)
         if final_state:
-            self.store.save(domain, final_state, source="steering", user_agent=None if self._headless else user_agent)
+            user_agent = None if self._headless else user_agent
+            self.store.save(domain, final_state, profile=profile, source="steering", user_agent=user_agent)
         if result is not None:
             await self.guard.check(result.url)
         return Outcome(status, result)

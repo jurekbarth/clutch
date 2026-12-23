@@ -19,10 +19,10 @@ Support both `stdio` (`Clutch.app/Contents/MacOS/clutch-mcp`) and local Streamab
 - `/scripts/build_clutch_dmg.sh`: PyInstaller (`--onedir`, `arm64`) freeze, `Clutch.app` assembly, ad-hoc signing (`codesign --sign -`, parameterized `APPLE_SIGN_IDENTITY` & notarization hooks), and `dist/Clutch.dmg`.
 
 ## 4. MCP Tools (5)
-1. `fetch_markdown(url, css_selector=None, force_browser=False, allow_auto_steer=True)`
-2. `extract_elements(url, selector, selector_type="css", attributes=None)`
-3. `batch_fetch(urls, css_selector=None, max_concurrency=5)`
-4. `request_human_steering(url, instruction_for_user="Please sign in or complete 2FA, then click Hand Back.")`
+1. `fetch_markdown(url, css_selector=None, force_browser=False, allow_auto_steer=True, country=None, language=None)`
+2. `extract_elements(url, selector, selector_type="css", attributes=None, country=None, language=None)`
+3. `batch_fetch(urls, css_selector=None, max_concurrency=5, country=None, language=None)`
+4. `request_human_steering(url, instruction_for_user="Please sign in or complete 2FA, then click Hand Back.", country=None, language=None)`
 5. `manage_sessions(action="list"|"clear", domain=None)`
 
 ## 5. Security & Guardrails

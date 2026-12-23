@@ -43,9 +43,20 @@ def domain_key(url_or_host: str) -> str:
     return name.lstrip(".")
 
 
+_VAULT_ID = re.compile(r"[a-z0-9][a-z0-9.\-_]*@[a-z0-9_\-]+")
+
+
+def vault_id(url_or_host: str, profile: str = "") -> str:
+    """The folder of a session: `example.com`, or `example.com@gb` for a regional view."""
+    text = url_or_host.strip().lower()
+    if _VAULT_ID.fullmatch(text):
+        return text
+    return domain_key(text) + (f"@{profile}" if profile else "")
+
+
 @dataclass
 class Session:
-    domain: str
+    id: str
     state: State
     user_agent: str | None
     version: int
@@ -55,8 +66,8 @@ class SessionStore:
     def __init__(self, root: Path | None = None):
         self.root = root or sessions_dir()
 
-    def _dir(self, domain: str) -> Path:
-        return self.root / domain_key(domain)
+    def _dir(self, domain: str, profile: str = "") -> Path:
+        return self.root / vault_id(domain, profile)
 
     @contextlib.contextmanager
     def _locked(self) -> Iterator[None]:
@@ -75,8 +86,8 @@ class SessionStore:
         except OSError:
             return 0
 
-    def load(self, domain: str) -> Session | None:
-        folder = self._dir(domain)
+    def load(self, domain: str, profile: str = "") -> Session | None:
+        folder = self._dir(domain, profile)
         version = self._version(folder)
         try:
             state = json.loads((folder / "state.json").read_text("utf-8"))
@@ -97,6 +108,7 @@ class SessionStore:
         domain: str,
         state: State,
         *,
+        profile: str = "",
         source: str,
         user_agent: str | None = None,
         expected_version: int | None = None,
@@ -106,7 +118,7 @@ class SessionStore:
         if not state.get("cookies") and not state.get("origins"):
             return False
         with self._locked():
-            folder = self._dir(domain)
+            folder = self._dir(domain, profile)
             if expected_version is not None and self._version(folder) != expected_version:
                 return False
             ensure_private_dir(folder)
@@ -138,9 +150,12 @@ class SessionStore:
                 continue
             session = self.load(folder.name)
             meta = self._meta(folder)
+            domain, _, profile = folder.name.partition("@")
             result.append(
                 {
-                    "domain": folder.name,
+                    "id": folder.name,
+                    "domain": domain,
+                    "view": profile.replace("_", " ").strip().upper() or None,
                     "saved_at": meta.get("saved_at"),
                     "signed_in_by_user": "steered_at" in meta,
                     "cookie_count": len(session.state["cookies"]) if session else 0,
@@ -149,11 +164,13 @@ class SessionStore:
         return result
 
     def clear(self, domain: str | None = None) -> list[str]:
-        """Delete one saved session, or all of them. Returns the domains removed."""
+        """Delete a site's sessions including its regional views, a single one by its id, or
+        everything. Returns the ids removed."""
         removed = []
         with self._locked():
             if domain is not None:
-                folders = [self._dir(domain)]
+                key = vault_id(domain)
+                folders = [self.root / key, *([] if "@" in key else self.root.glob(f"{key}@*"))]
             else:
                 folders = [f for f in self.root.iterdir() if f.is_dir() and not f.name.startswith(".")]
             for folder in folders:

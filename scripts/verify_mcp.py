@@ -12,7 +12,7 @@ import os
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-TOOLS = {"fetch_markdown", "extract_elements", "batch_fetch", "request_human_steering", "manage_sessions"}
+TOOLS = {"open_page", "act_on_page", "fetch_markdown", "extract_elements", "batch_fetch", "request_human_steering", "manage_sessions"}
 
 
 async def main() -> None:

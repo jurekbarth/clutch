@@ -1,9 +1,16 @@
 import Foundation
 
+/// Something the AI needs from the user: a browser window to finish, or changes to approve.
 struct Steer: Decodable, Identifiable, Equatable {
+    enum Kind: String, Decodable { case steer, approve }
+    enum Answer: String, Encodable { case handback, cancel, allow, allowSite = "allow_site" }
+
     let id: String
     let domain: String
     let instruction: String
+    let kind: Kind
+    /// For approvals: what exactly will be done.
+    let steps: [String]
 }
 
 struct EngineStatus: Decodable, Equatable {
@@ -80,10 +87,10 @@ struct EngineAPI: Sendable {
         return try await send(request)
     }
 
-    func complete(_ steer: Steer, handBack: Bool) async throws {
-        struct Body: Encodable { let id: String; let action: String }
+    func complete(_ steer: Steer, _ answer: Steer.Answer) async throws {
+        struct Body: Encodable { let id: String; let action: Steer.Answer }
         struct Reply: Decodable {}
-        let _: Reply = try await call("ipc/steer-complete", Body(id: steer.id, action: handBack ? "handback" : "cancel"))
+        let _: Reply = try await call("ipc/steer-complete", Body(id: steer.id, action: answer))
     }
 
     func sessions() async throws -> [SavedSession] {

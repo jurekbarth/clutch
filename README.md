@@ -21,6 +21,7 @@ Clutch fixes that. When a site wants a password, a 2FA code or a captcha, a Chro
 
 - **Pages behind a login.** Sign in once. Clutch remembers the session, so your AI can come back until the site signs you out.
 - **Pages that need JavaScript.** Many web tools see an empty shell. Clutch opens the page in a real browser when it has to.
+- **Clicks and forms.** Your AI can open menus, use filters and fill in forms. It asks before it changes anything, and leaves the serious clicks to you.
 - **Local prices.** See a shop as if you were in another country: pounds on Amazon UK, dollars on Amazon US. Your own view stays as it is.
 - **Clean answers.** Ads, trackers, menus and hidden text are stripped, so your AI reads the content and not the clutter.
 - **One switch per app.** Works with Claude Desktop, Claude Code, Codex, Cursor and Antigravity. No Terminal, no config files.
@@ -31,6 +32,8 @@ Clutch fixes that. When a site wants a password, a 2FA code or a captcha, a Chro
 > Use Clutch to read my GitHub notifications and tell me what needs a reply.
 
 > Use Clutch to compare the three plans on this pricing page.
+
+> Use Clutch to open App Store Connect and update the "What's New" text of my app in German and English.
 
 > Use Clutch to compare the price of this Kindle on Amazon UK, seen from the UK, with Amazon Germany.
 
@@ -63,6 +66,16 @@ Clutch always takes the lightest route that works:
 2. **Background browser.** For pages built with JavaScript.
 3. **You.** For logins, 2FA and captchas. Clutch doesn't try to solve captchas.
 
+### Who clicks what
+
+| | Examples | What happens |
+| --- | --- | --- |
+| **Looking around** | Menus, tabs, "Show more", filters, search, links | Your AI just does it, in the background |
+| **Changes** | Typing, choosing, Save, Add | Clutch shows you the exact steps first. Allow them once, or on that site for 15 minutes |
+| **Serious steps** | Buy, pay, send, submit, publish, delete, passwords | A Chrome window opens, and you do it yourself |
+
+Clutch decides this by looking at the button, not by what your AI says. If a button is unclear, Clutch asks. It goes by labels, so on a site you don't trust, look closely before you allow anything.
+
 ### Seeing a site from another country
 
 Your AI can ask for a page as seen from 21 countries, and in another language if you like. Clutch then uses that country's language, time zone and location. On Amazon it also sets the local currency and a local delivery address.
@@ -84,7 +97,7 @@ Two things to know before you sign in to something sensitive:
 ## Good to know
 
 - Clutch is new. If something breaks, please [open an issue](https://github.com/jurekbarth/clutch/issues).
-- It reads pages. It doesn't click, fill in forms or buy things for you.
+- It can't upload files yet.
 - Passkeys from iCloud or your usual Chrome profile aren't available in the sign-in window. Use a password and a code.
 - Some sites limit automated access. Check their terms, especially for regular use.
 
@@ -97,6 +110,8 @@ Clutch is an [MCP](https://modelcontextprotocol.io) server built on [Scrapling](
 | Tool | Purpose |
 | --- | --- |
 | `fetch_markdown` | Read a page as Markdown. Opens a window for you if needed |
+| `open_page` | Open a page to work on, as an outline with a ref for every element |
+| `act_on_page` | Click, type and choose on that page. Asks you before changes |
 | `extract_elements` | Get elements by CSS selector or XPath |
 | `batch_fetch` | Read up to 50 pages in parallel |
 | `request_human_steering` | Ask you to unlock a page |
@@ -122,7 +137,7 @@ engine/.venv/bin/python scripts/verify_mcp.py .agents/mcp_config.json
 To release a version, set it in `engine/pyproject.toml` and `engine/src/clutch_engine/__init__.py`, describe it in `RELEASE_NOTES.md`, build with `--release`, and publish both files. Installed copies find the update through `appcast.xml` in the latest release:
 
 ```sh
-gh release create v0.2.0 dist/Clutch.dmg dist/appcast.xml --title "Clutch 0.2.0" --notes-file RELEASE_NOTES.md --latest
+gh release create v0.3.0 dist/Clutch.dmg dist/appcast.xml --title "Clutch 0.3.0" --notes-file RELEASE_NOTES.md --latest
 ```
 
 Data lives in `~/Library/Application Support/Clutch`, logs in `~/Library/Logs/Clutch`. Design notes and known limits are in [DECISIONS.md](DECISIONS.md).

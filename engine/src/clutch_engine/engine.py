@@ -15,11 +15,12 @@ from .browser import BrowserChoice, HeadlessBrowser
 from .errors import ClutchError, FetchError
 from .extract import extract, title_of, to_markdown
 from .hub import Bus
+from .interact import PageManager
 from .page import Page, Tier, Verdict, classify
 from .proxy import GuardProxy
 from .region import Region
 from .security import Redactor, UrlGuard, redact_url
-from .steering import DEFAULT_INSTRUCTION, SteeringManager
+from .steering import DEFAULT_INSTRUCTION, Prepare, SteeringManager
 from .store import Session, SessionStore, State, domain_key, vault_id
 
 log = logging.getLogger("clutch.engine")
@@ -67,15 +68,17 @@ class Engine:
         self.proxy = GuardProxy(self.guard)
         self.browser = HeadlessBrowser(self.proxy, choice)
         self.steering = SteeringManager(self.store, self.guard, bus, choice, **steering_options)
+        self.pages = PageManager(self)
         self._browser_slots = asyncio.Semaphore(3)
         self._running = 0
 
     async def close(self) -> None:
+        await self.pages.close()
         await self.steering.close()
         await self.proxy.close()
 
     @asynccontextmanager
-    async def _activity(self) -> AsyncIterator[None]:
+    async def activity(self) -> AsyncIterator[None]:
         """Tell the menu bar app that something is being fetched."""
         self._running += 1
         self._notify()
@@ -162,8 +165,8 @@ class Engine:
         """Get a page through the cheapest tier that works."""
         started = time.monotonic()
         url = (await self.guard.check(url)).url
-        async with self._activity():
-            session = self._session(url, region)
+        async with self.activity():
+            session = self.session_for(url, region)
             page: Page | None = None
             if not force_browser:
                 try:
@@ -176,7 +179,7 @@ class Engine:
                 except FetchError as error:
                     if error.code == "DNS_FAILED":
                         raise
-                session = self._session(url, region)  # Tier 1 may have rotated cookies
+                session = self.session_for(url, region)  # Tier 1 may have rotated cookies
 
             if progress:
                 await progress("Opening the page in a background browser")
@@ -195,7 +198,7 @@ class Engine:
 
         # The headless browser is fully closed by now, so the visible one starts clean.
         if not allow_auto_steer:
-            raise self._steering_required(url, verdict, region)
+            raise self.steering_required(url, verdict, region)
         return await self.steer(url, DEFAULT_INSTRUCTION, started=started, return_to_url=True, progress=progress, region=region)
 
     async def steer(
@@ -207,6 +210,8 @@ class Engine:
         return_to_url: bool = False,
         progress: Progress | None = None,
         region: Region | None = None,
+        vault_domain: str | None = None,
+        prepare: Prepare | None = None,
     ) -> Result:
         """Hand the page to the user and return what they unlocked."""
         started = started or time.monotonic()
@@ -215,7 +220,7 @@ class Engine:
         wait = TOOL_BUDGET_SECONDS - (time.monotonic() - started)
         ticker = asyncio.create_task(_tick(progress, f"Waiting for you to finish on {domain} and click Hand Back")) if progress else None
         try:
-            outcome = await self.steering.steer(url, instruction, wait, return_to_url=return_to_url, region=region)
+            outcome = await self.steering.steer(url, instruction, wait, return_to_url=return_to_url, region=region, vault_domain=vault_domain, prepare=prepare)
         finally:
             if ticker:
                 ticker.cancel()
@@ -233,10 +238,10 @@ class Engine:
         if outcome.status == "timed_out":
             raise ClutchError(f"Nobody finished the {domain} window in time, so it was closed.", "STEERING_TIMED_OUT")
 
-        session = self._session(url, region)
+        session = self.session_for(vault_domain or url, region)
         page = outcome.page
         if page is None:  # the window was closed, so reload with whatever session it left behind
-            async with self._activity(), self._browser_slots:
+            async with self.activity(), self._browser_slots:
                 page, _ = await self.browser.fetch(url, session, region)
         if return_to_url or outcome.page is None:
             verdict = classify(page, url)
@@ -247,7 +252,7 @@ class Engine:
                 )
         return self._result(page, session, None, region)
 
-    def _session(self, url: str, region: Region | None) -> Session | None:
+    def session_for(self, url: str, region: Region | None) -> Session | None:
         """The saved session for this view. A new regional view starts with the site's own settings."""
         session = self.store.load(url, region.profile if region else "")
         if session is None and region and (cookies := region.initial_cookies(url)):
@@ -261,7 +266,7 @@ class Engine:
         return Result(page, Redactor.from_states(session.state if session else None, state), region, warnings)
 
     @staticmethod
-    def _steering_required(url: str, verdict: Verdict, region: Region | None) -> SteeringRequired:
+    def steering_required(url: str, verdict: Verdict, region: Region | None) -> SteeringRequired:
         country = f', country="{region.code}"' if region and region.code else ""
         return SteeringRequired(
             f"{domain_key(url)} needs {_REASONS[verdict]}. "

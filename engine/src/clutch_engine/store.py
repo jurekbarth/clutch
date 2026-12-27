@@ -100,8 +100,8 @@ class SessionStore:
         state.setdefault("origins", [])
         return Session(folder.name, state, self._meta(folder).get("user_agent"), version)
 
-    def version(self, domain: str) -> int:
-        return self._version(self._dir(domain))
+    def version(self, domain: str, profile: str = "") -> int:
+        return self._version(self._dir(domain, profile))
 
     def save(
         self,

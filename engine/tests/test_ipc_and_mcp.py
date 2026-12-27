@@ -19,7 +19,7 @@ from clutch_engine.paths import ipc_file, logs_dir
 from clutch_engine.server import build_server
 from tests.conftest import SESSION_VALUE
 
-TOOLS = {"fetch_markdown", "extract_elements", "batch_fetch", "request_human_steering", "manage_sessions"}
+TOOLS = {"open_page", "act_on_page", "fetch_markdown", "extract_elements", "batch_fetch", "request_human_steering", "manage_sessions"}
 
 
 @pytest.fixture
@@ -76,9 +76,22 @@ async def test_ipc_steering_round_trip(server) -> None:
     assert (await http(server, "GET", "/ipc/status"))[1]["state"] == "Cruising"
 
 
+async def test_ipc_approval_round_trip(server) -> None:
+    bus = RemoteBus()
+    await bus.start("a1", "example.com", "", kind="approve", steps=["Click “Save”", "Type “x\ny”"])
+    [request] = (await http(server, "GET", "/ipc/status"))[1]["steers"]
+    assert (request["kind"], request["steps"]) == ("approve", ["Click “Save”", "Type “x y”"])
+    # An approval cannot be answered as if it were a steering window, and the other way round.
+    assert (await http(server, "POST", "/ipc/steer-complete", {"id": "a1", "action": "handback"}))[0] == 404
+    assert (await http(server, "POST", "/ipc/steer-complete", {"id": "a1", "action": "allow_site"}))[0] == 200
+    assert await bus.poll("a1") == "allow_site"
+    await bus.start("s1", "example.com", "hi")
+    assert (await http(server, "POST", "/ipc/steer-complete", {"id": "s1", "action": "allow"}))[0] == 404
+
+
 async def test_steering_reregisters_after_an_app_restart(server) -> None:
     bus = RemoteBus()
-    bus._info["abc"] = ("example.com", "hi")  # announced to a hub that no longer exists
+    bus._info["abc"] = {"id": "abc", "domain": "example.com", "instruction": "hi"}  # announced to a hub that no longer exists
     assert await bus.poll("abc") == "pending"
     assert (await http(server, "GET", "/ipc/status"))[1]["steers"][0]["id"] == "abc"
 
@@ -125,15 +138,17 @@ async def test_stdio_server_blocks_ssrf_and_keeps_stdout_clean() -> None:
 async def test_tool_contracts() -> None:
     async with Client(build_server(Engine(LocalBus(Hub())))) as client:
         listed = (await client.list_tools()).tools
-    assert {t.name for t in listed if t.annotations.read_only_hint} == {"fetch_markdown", "extract_elements", "batch_fetch"}
-    assert {t.name for t in listed if t.annotations.destructive_hint} == {"manage_sessions"}
+    assert {t.name for t in listed if t.annotations.read_only_hint} == {"fetch_markdown", "extract_elements", "batch_fetch", "open_page"}
+    assert {t.name for t in listed if t.annotations.destructive_hint} == {"manage_sessions", "act_on_page"}
     tools = {tool.name: tool.input_schema for tool in listed}
     defaults = {name: {k: v["default"] for k, v in t["properties"].items() if "default" in v} for name, t in tools.items()}
     regional = {name for name in defaults if {"country", "language"} <= defaults[name].keys()}
-    assert regional == {"fetch_markdown", "extract_elements", "batch_fetch", "request_human_steering"}
+    assert regional == {"open_page", "fetch_markdown", "extract_elements", "batch_fetch", "request_human_steering"}
     for name in regional:
         assert defaults[name].pop("country") is None and defaults[name].pop("language") is None
     assert defaults == {
+        "open_page": {"find": None, "allow_auto_steer": True},
+        "act_on_page": {"find": None},
         "fetch_markdown": {"css_selector": None, "force_browser": False, "allow_auto_steer": True},
         "extract_elements": {"selector_type": "css", "attributes": None},
         "batch_fetch": {"css_selector": None, "max_concurrency": 5},

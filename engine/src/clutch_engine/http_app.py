@@ -107,7 +107,16 @@ def build_app(engine: Engine, hub: Hub, token: str, port: int) -> ASGIApp:
         steer_id = str(body["id"])
         if not steer_id.isalnum() or len(steer_id) > 64:
             raise ValueError
-        steer = hub.start(steer_id, strip_control(str(body["domain"]))[:253], strip_control(str(body["instruction"]))[:300])
+        kind, steps = body.get("kind", "steer"), body.get("steps", [])
+        if kind not in ("steer", "approve") or not isinstance(steps, list):
+            raise ValueError
+        steer = hub.start(
+            steer_id,
+            strip_control(str(body["domain"]))[:253],
+            strip_control(str(body["instruction"]))[:600],
+            kind,
+            [strip_control(str(step))[:12_000] for step in steps[:30]],
+        )
         return {"state": steer.state}
 
     @route("/ipc/steer/{steer_id}", "GET")
@@ -120,7 +129,7 @@ def build_app(engine: Engine, hub: Hub, token: str, port: int) -> ASGIApp:
     @route("/ipc/steer-complete", "POST")
     async def steer_complete(_: Request, body: dict[str, Any]) -> dict[str, Any]:
         action = body.get("action", "handback")
-        if action not in ("handback", "cancel"):
+        if action not in ("handback", "cancel", "allow", "allow_site"):
             raise ValueError
         if not hub.complete(str(body["id"]), action):
             raise ClutchError("No such steering session.", "NOT_FOUND")

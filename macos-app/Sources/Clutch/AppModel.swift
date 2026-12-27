@@ -22,6 +22,7 @@ final class AppModel {
 
     var title: String {
         guard hasEngine else { return "Engine missing" }
+        if steer?.kind == .approve { return "Waiting for your OK" }
         return status?.state.rawValue ?? "Starting…"
     }
 
@@ -65,11 +66,11 @@ final class AppModel {
         }
     }
 
-    func answer(_ steer: Steer, handBack: Bool) {
+    func answer(_ steer: Steer, _ answer: Steer.Answer) {
         answered.insert(steer.id)
         panel.update(for: self.steer)
         Task {
-            await perform { try await $0.complete(steer, handBack: handBack) }
+            await perform { try await $0.complete(steer, answer) }
             // If that failed, the request is still pending and must become visible again.
             if errorMessage != nil { answered.remove(steer.id) }
         }

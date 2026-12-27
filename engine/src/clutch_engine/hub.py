@@ -23,16 +23,22 @@ from .paths import ipc_file
 
 log = logging.getLogger("clutch.hub")
 
-SteerState = Literal["pending", "handback", "cancel"]
+SteerState = Literal["pending", "handback", "cancel", "allow", "allow_site"]
+Kind = Literal["steer", "approve"]
+_ANSWERS: dict[str, set[str]] = {"steer": {"handback", "cancel"}, "approve": {"allow", "allow_site", "cancel"}}
 _STEER_TTL = 30  # an engine that stopped polling is gone
 _ACTIVITY_TTL = 180
 
 
 @dataclass
 class Steer:
+    """Something the user has to answer: a browser window to finish, or changes to approve."""
+
     id: str
     domain: str
     instruction: str
+    kind: Kind = "steer"
+    steps: list[str] = field(default_factory=list)
     state: SteerState = "pending"
     started_at: float = field(default_factory=time.time)
     last_seen: float = field(default_factory=time.time)
@@ -48,8 +54,8 @@ class Hub:
         self.steers = {k: s for k, s in self.steers.items() if now - s.last_seen < _STEER_TTL}
         self.activity = {k: v for k, v in self.activity.items() if v[0] > 0 and now - v[1] < _ACTIVITY_TTL}
 
-    def start(self, steer_id: str, domain: str, instruction: str) -> Steer:
-        steer = self.steers.get(steer_id) or Steer(steer_id, domain, instruction)
+    def start(self, steer_id: str, domain: str, instruction: str, kind: Kind = "steer", steps: list[str] | None = None) -> Steer:
+        steer = self.steers.get(steer_id) or Steer(steer_id, domain, instruction, kind, steps or [])
         self.steers[steer_id] = steer
         steer.last_seen = time.time()
         return steer
@@ -63,7 +69,7 @@ class Hub:
 
     def complete(self, steer_id: str, action: SteerState) -> bool:
         steer = self.steers.get(steer_id)
-        if steer is None or steer.state != "pending":
+        if steer is None or steer.state != "pending" or action not in _ANSWERS[steer.kind]:
             return False
         steer.state = action
         return True
@@ -84,7 +90,7 @@ class Hub:
 class Bus(Protocol):
     """How the steering code talks to the hub, in-process or over localhost."""
 
-    async def start(self, steer_id: str, domain: str, instruction: str) -> None: ...
+    async def start(self, steer_id: str, domain: str, instruction: str, kind: Kind = "steer", steps: list[str] | None = None) -> None: ...
     async def poll(self, steer_id: str) -> SteerState | None: ...
     async def end(self, steer_id: str) -> None: ...
     async def activity(self, count: int) -> None: ...
@@ -94,8 +100,8 @@ class LocalBus:
     def __init__(self, hub: Hub):
         self.hub = hub
 
-    async def start(self, steer_id: str, domain: str, instruction: str) -> None:
-        self.hub.start(steer_id, domain, instruction)
+    async def start(self, steer_id: str, domain: str, instruction: str, kind: Kind = "steer", steps: list[str] | None = None) -> None:
+        self.hub.start(steer_id, domain, instruction, kind, steps)
 
     async def poll(self, steer_id: str) -> SteerState | None:
         return self.hub.poll(steer_id)
@@ -115,7 +121,7 @@ class RemoteBus:
 
     def __init__(self) -> None:
         self._launched = False
-        self._info: dict[str, tuple[str, str]] = {}
+        self._info: dict[str, dict[str, Any]] = {}
 
     def _call(self, method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any] | None:
         try:
@@ -133,9 +139,9 @@ class RemoteBus:
         except (OSError, ValueError, KeyError):
             return None
 
-    async def start(self, steer_id: str, domain: str, instruction: str) -> None:
-        self._info[steer_id] = (domain, instruction)
-        body = {"id": steer_id, "domain": domain, "instruction": instruction}
+    async def start(self, steer_id: str, domain: str, instruction: str, kind: Kind = "steer", steps: list[str] | None = None) -> None:
+        body = {"id": steer_id, "domain": domain, "instruction": instruction, "kind": kind, "steps": steps or []}
+        self._info[steer_id] = body
         if await asyncio.to_thread(self._call, "POST", "/ipc/steer-start", body) is None and not self._launched:
             self._launched = True
             await asyncio.to_thread(launch_app)
@@ -145,9 +151,7 @@ class RemoteBus:
         if result is None:
             return None
         if result.get("missing"):  # the app started or restarted after us
-            domain, instruction = self._info.get(steer_id, ("", ""))
-            body = {"id": steer_id, "domain": domain, "instruction": instruction}
-            await asyncio.to_thread(self._call, "POST", "/ipc/steer-start", body)
+            await asyncio.to_thread(self._call, "POST", "/ipc/steer-start", self._info.get(steer_id))
             return "pending"
         return result.get("state")
 

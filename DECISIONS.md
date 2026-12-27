@@ -29,6 +29,17 @@ Assumptions made while building from `AGENTS.md`, and where the result differs f
 - **Vault key.** Sessions are stored per registrable domain (`app.example.co.uk` is `example.co.uk`). The user agent is stored too, because some sites tie a session to it.
 - **Launcher.** `Contents/MacOS/clutch-mcp` is a small Swift program that starts the engine in `Contents/Resources/engine`. Code signing does not allow PyInstaller's loose files in `Contents/MacOS`.
 
+## Working on pages
+
+- `open_page` keeps a page open in the background (10 minutes idle, at most 3). It returns Playwright's accessibility outline, where every element has a ref. `act_on_page` runs steps on those refs.
+- **The rules are in `policy.py`**, not in the prompt. Every step is LOOK (runs), CHANGE (approval) or HANDOVER (the user does it). They judge the element itself, including every label it has. Unclear means CHANGE, and a serious word always wins. English and German are covered well; French, Spanish, Italian and Dutch only for common words. Buttons in other languages count as CHANGE.
+- **Approvals happen in the app**, which lists the exact steps and full texts. No answer means no. An allowed step is checked again right before it runs, and is skipped if the button has changed.
+- "Allow for 15 Min" covers one host and never covers serious steps.
+- **Serious steps** close the background page and reopen it in the visible window. Text that was typed but not saved is filled in again there.
+- The site's own confirm pop-ups are answered with Cancel and reported.
+- Values in password, code and card fields are masked in the outline and never typed by Clutch.
+- **Limits.** The rules read labels, so a site that mislabels a button can fool them. An AI app with shell access runs as the user and could answer its own approvals. Files cannot be uploaded.
+
 ## Views from other countries
 
 - `country` and `language` are optional on the four page tools. They set `Accept-Language`, the browser's language, time zone and geolocation.

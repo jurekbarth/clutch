@@ -76,7 +76,7 @@ _LOGIN_PATH = re.compile(
     re.IGNORECASE,
 )
 _IDP_HOSTS = re.compile(
-    r"(^|\.)(accounts\.google\.com|login\.microsoftonline\.com|login\.live\.com|appleid\.apple\.com|okta\.com"
+    r"(^|\.)(accounts\.google\.com|login\.microsoftonline\.com|login\.live\.com|appleid\.apple\.com|idmsa\.apple\.com|account\.apple\.com|okta\.com"
     r"|oktapreview\.com|onelogin\.com|auth0\.com|duosecurity\.com|pingidentity\.com|pingone\.(com|eu)|jumpcloud\.com)$"
 )
 _OTP_FIELD = re.compile(r"(^|[_\-\[\].])(otp|totp|mfa|2fa|tfa|one[_-]?time|verification[_-]?code|security[_-]?code)", re.I)
@@ -143,6 +143,8 @@ def _classify_html(page: Page, requested_url: str) -> Verdict:
     if now.hostname != asked.hostname and _IDP_HOSTS.search(now.hostname or ""):
         return Verdict.LOGIN
     on_login_path = bool(_LOGIN_PATH.search(now.path))
+    if on_login_path and size < 1500 and any(_IDP_HOSTS.search(urlsplit(f.attrib.get("src", "")).hostname or "") for f in dom.css("iframe")):
+        return Verdict.LOGIN  # the sign-in form is in a frame, as on App Store Connect
     if passwords and (on_login_path or size < 1500):
         return Verdict.LOGIN
     if fields and on_login_path and not _LOGIN_PATH.search(asked.path):

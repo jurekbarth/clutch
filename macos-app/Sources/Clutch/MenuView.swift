@@ -9,7 +9,13 @@ struct MenuView: View {
         VStack(alignment: .leading, spacing: 14) {
             Label(model.title, systemImage: model.symbol).font(.headline)
 
-            if let steer = model.steer { steering(steer) }
+            if let steer = model.steer {
+                if steer.kind == .approve {
+                    ApprovalView(steer: steer) { model.answer(steer, $0) }
+                } else {
+                    steering(steer)
+                }
+            }
             if !model.hasEngine {
                 notice("This copy of Clutch is incomplete. Download it again.")
             } else if !model.hasChrome {
@@ -39,8 +45,8 @@ struct MenuView: View {
             Text("Finish on \(steer.domain) in the browser window, then hand back.")
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button("Hand Back to AI") { model.answer(steer, handBack: true) }.buttonStyle(.borderedProminent)
-                Button("Cancel") { model.answer(steer, handBack: false) }
+                Button("Hand Back to AI") { model.answer(steer, .handback) }.buttonStyle(.borderedProminent)
+                Button("Cancel") { model.answer(steer, .cancel) }
             }
         }
     }
